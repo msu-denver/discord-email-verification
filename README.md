@@ -7,7 +7,7 @@
 [![CI](https://github.com/msu-denver/discord-email-verification/actions/workflows/ci.yml/badge.svg)](https://github.com/msu-denver/discord-email-verification/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/msu-denver/discord-email-verification/actions/workflows/codeql.yml/badge.svg)](https://github.com/msu-denver/discord-email-verification/actions/workflows/codeql.yml)
 [![GitHub release](https://img.shields.io/github/v/release/msu-denver/discord-email-verification?sort=semver)](https://github.com/msu-denver/discord-email-verification/releases)
-[![Node.js](https://img.shields.io/badge/node-22.12%2B%20%7C%2024%20%7C%2026-brightgreen)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-22%20%7C%2026-brightgreen)](https://nodejs.org/)
 [![discord.js](https://img.shields.io/badge/discord.js-v14-5865F2)](https://discord.js.org/)
 [![Vitest](https://img.shields.io/badge/tested%20with-vitest%205-6e9f18)](https://vitest.dev/)
 [![Deployed](https://img.shields.io/badge/deployed-AWS%20EC2%20%2B%20DynamoDB%20%2B%20SES-orange)](./docs/DEPLOYMENT.md)
@@ -41,7 +41,7 @@ A Discord bot that verifies members using their educational email addresses. Bui
 
 ## Prerequisites
 
-- **Node.js** 22.12 or newer on an LTS line (22, 24 or 26), the range vitest 5 supports. 26 is recommended; the production image runs 26.
+- **Node.js** 22 or 26, the two lines CI runs the suite on. 26 is recommended; the production image runs 26. `package.json` also allows Node 24 and sets 22.12 as the lowest 22.x (the range vitest 5 supports), but CI does not run either.
 - **Docker** (for local email testing with LocalStack)
 - **AWS Account** with SES and DynamoDB access (production only)
 - **Discord Bot Application** created in the [Developer Portal](https://discord.com/developers/applications)
