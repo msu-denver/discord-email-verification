@@ -47,6 +47,16 @@ Parameters:
     Description: Environment name used in SSM parameter path
                  (/discord-bot/<EnvironmentName>/) and resource names.
 
+  EnvironmentTag:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+    Description: Value of the Environment cost-allocation tag. Kept apart
+                 from EnvironmentName because that value builds resource
+                 names, and changing it would replace resources. The
+                 account's projects share the dev/prod values so Cost
+                 Explorer can group them.
+
   BootstrapStackName:
     Type: String
     Default: discord-bot-bootstrap
@@ -128,9 +138,9 @@ Resources:
       RetentionInDays: 30
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: Environment
-          Value: !Ref EnvironmentName
+          Value: !Ref EnvironmentTag
 
   # -------------------------------------------------------------------------
   # DynamoDB Table -- verification records
@@ -173,9 +183,9 @@ Resources:
         Enabled: true
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: Environment
-          Value: !Ref EnvironmentName
+          Value: !Ref EnvironmentTag
 
   # -------------------------------------------------------------------------
   # SES bounce / complaint pipeline
@@ -215,9 +225,9 @@ Resources:
       DisplayName: 'SES Bounces (discord-bot)'
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: Environment
-          Value: !Ref EnvironmentName
+          Value: !Ref EnvironmentTag
 
   SesBouncesTopicPolicy:
     Type: AWS::SNS::TopicPolicy
@@ -253,9 +263,9 @@ Resources:
       DisplayName: 'SES Complaints (discord-bot)'
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: Environment
-          Value: !Ref EnvironmentName
+          Value: !Ref EnvironmentTag
 
   SesComplaintsTopicPolicy:
     Type: AWS::SNS::TopicPolicy
@@ -441,9 +451,9 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ContainerLogGroup}:*'
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: Environment
-          Value: !Ref EnvironmentName
+          Value: !Ref EnvironmentTag
 
   # -------------------------------------------------------------------------
   # Instance Profile -- IAM's wrapper for attaching a role to EC2.
@@ -483,7 +493,9 @@ Resources:
         - Key: Name
           Value: !Sub 'discord-bot-${EnvironmentName}-sg'
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
+        - Key: Environment
+          Value: !Ref EnvironmentTag
 
   # Optional SSH ingress -- only created if SshIngressCidr is non-empty.
   Ec2SecurityGroupSshIngress:
@@ -529,13 +541,17 @@ Resources:
             VolumeType: gp3
             Encrypted: true
             DeleteOnTermination: true
+      # The root volume is created by the instance, not by this stack, so
+      # stack-level tags never reach it. Copying the instance's tags at
+      # creation lets its storage cost split by Project and Environment.
+      PropagateTagsToVolumeOnCreation: true
       Tags:
         - Key: Name
           Value: !Sub 'discord-bot-${EnvironmentName}'
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: Environment
-          Value: !Ref EnvironmentName
+          Value: !Ref EnvironmentTag
       UserData:
         Fn::Base64: !Sub
           - |

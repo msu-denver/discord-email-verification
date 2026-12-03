@@ -85,7 +85,7 @@ Resources:
         - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: ManagedBy
           Value: cloudformation
 
@@ -175,7 +175,7 @@ Resources:
                 Resource: !GetAtt EcrRepository.Arn
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: ManagedBy
           Value: cloudformation
 
@@ -231,7 +231,7 @@ Resources:
           }
       Tags:
         - Key: Project
-          Value: c3-lab
+          Value: discord-email-verification
         - Key: ManagedBy
           Value: cloudformation
 
