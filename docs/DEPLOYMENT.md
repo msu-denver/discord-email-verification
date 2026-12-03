@@ -85,6 +85,7 @@ aws cloudformation deploy \
   --stack-name discord-bot-production \
   --template-file infrastructure/app.yaml \
   --capabilities CAPABILITY_NAMED_IAM \
+  --tags Project=discord-email-verification Environment=prod \
   --parameter-overrides SesFromEmail=<new-value> \
   --region "$AWS_REGION"
 ```
@@ -231,6 +232,7 @@ aws cloudformation deploy \
   --stack-name discord-bot-bootstrap \
   --template-file infrastructure/bootstrap.yaml \
   --capabilities CAPABILITY_NAMED_IAM \
+  --tags Project=discord-email-verification Environment=prod \
   --region "$AWS_REGION"
 ```
 Capture stack outputs and add to GitHub repository variables: `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY_URI`.
@@ -256,6 +258,7 @@ aws cloudformation deploy \
   --stack-name discord-bot-production \
   --template-file infrastructure/app.yaml \
   --capabilities CAPABILITY_NAMED_IAM \
+  --tags Project=discord-email-verification Environment=prod \
   --parameter-overrides \
     VpcId=vpc-XXXX SubnetId=subnet-XXXX \
     KeyPairName=discord-bot-keypair \
@@ -293,6 +296,7 @@ aws cloudformation deploy \
   --stack-name discord-bot-production \
   --template-file infrastructure/app.yaml \
   --capabilities CAPABILITY_NAMED_IAM \
+  --tags Project=discord-email-verification Environment=prod \
   --parameter-overrides \
     VpcId=<from-stack-outputs> \
     SubnetId=<from-stack-outputs> \
@@ -316,6 +320,8 @@ AMI_ID=$(aws ssm get-parameter \
 An AMI refresh replaces the EC2 instance (new instance ID, brief outage), and you must update the GitHub repo variable `EC2_INSTANCE_ID` with the new value or the next CI deploy will fail.
 
 For changes that update in place (most common — IAM policy edits, security group rule changes), the bot's container keeps running unmodified. We trigger a redeploy separately if the container itself needs to pick up the change.
+
+**Cost tags.** Every deploy passes `--tags Project=discord-email-verification Environment=prod`. CloudFormation copies stack tags onto each resource it manages, and `Project`, `Environment` and `aws:cloudformation:stack-name` are active cost allocation tags in this account, so Cost Explorer splits the bot's cost from the account's other projects. The EC2 root volume is created by the instance rather than the stack, so the template copies the instance's tags to it at creation (`PropagateTagsToVolumeOnCreation`). The instance's network interface, which carries its public IPv4 address, gets no tags from either, so after an instance replacement tag the new one by hand: `aws ec2 create-tags --resources <eni-id> --tags Key=Project,Value=discord-email-verification Key=Environment,Value=prod`.
 
 **There is no CI automation for stack updates.** This is intentional — infrastructure changes deserve human review of the diff before applying. Future improvement: add a CI job that runs `aws cloudformation deploy --no-execute-changeset` on PR open to surface the changeset for review.
 
