@@ -24,9 +24,9 @@
   "author": "MSU Denver CyberBridge",
   "license": "MIT",
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1178.0",
-    "@aws-sdk/client-ses": "^3.1178.0",
-    "@aws-sdk/lib-dynamodb": "^3.1178.0",
+    "@aws-sdk/client-dynamodb": "^3.1181.0",
+    "@aws-sdk/client-ses": "^3.1181.0",
+    "@aws-sdk/lib-dynamodb": "^3.1181.0",
     "discord.js": "^14.28.1",
     "dotenv": "^18.0.10"
   },
