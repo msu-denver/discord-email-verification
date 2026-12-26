@@ -142,11 +142,13 @@ scripts/
   aws/
     seed-ssm-parameters.sh  Writes bot config and secrets to SSM Parameter Store
   build/
-    push-to-ecr.sh          Builds Dockerfile.ecs and pushes it to ECR (CI deploy)
+    check-deploy-role.sh    Stops a deploy set to the wrong AWS role (CI deploy)
+    build-image.sh          Builds Dockerfile.ecs without AWS credentials (CI deploy)
+    push-to-ecr.sh          Pushes the built image to ECR and reports its digest (CI deploy)
     deploy-to-ec2.sh        Runs ec2/deploy.sh on the instance over SSM (CI deploy)
     aws-cli-login.sh        Logs Docker into the bot's ECR registry (local or CI)
   ec2/
-    deploy.sh               On the instance: pulls an image tag and restarts the container
+    deploy.sh               On the instance: pulls the named image and restarts the container
   localstack/
     seed_ses.sh             Auto-seeds SES email identities for local dev
 docker-compose.yml  LocalStack container for local SES simulation

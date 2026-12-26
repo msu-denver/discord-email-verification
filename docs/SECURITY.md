@@ -113,6 +113,8 @@ What the bot uses at runtime.
 | Container runs as non-root | `USER node` in Dockerfile |
 | Container `--read-only` | tmpfs for `/tmp` only |
 | `npm ci --ignore-scripts` in image build | belt-and-suspenders for postinstall script defense |
+| Image built before AWS sign-in | dependency installs never run beside AWS credentials |
+| Deploys pinned by digest | the instance pulls `main-<sha>@sha256:...`, so moving a tag cannot change what runs |
 | Pinned base image digest | `node:26-alpine@sha256:...` not just the tag |
 | ECR `ScanOnPush: true` | every push scanned for known CVEs |
 
@@ -196,7 +198,8 @@ Run through this before every deploy that touches infrastructure. Last run: 2026
 
 ### GitHub
 - [x] Production environment exists with branch policy: `main` only
-- [x] Repository variables set (no secrets needed): `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY_URI`, `EC2_INSTANCE_ID`
+- [ ] Production environment variable set (no secret needed): `AWS_DEPLOY_ROLE_ARN`
+- [x] Repository variables set (no secrets needed): `AWS_REGION`, `ECR_REPOSITORY_URI`, `EC2_INSTANCE_ID`
 
 ### Application
 - [x] Email length cap (`> 254` rejected)
@@ -230,7 +233,7 @@ Six layers must all break before AWS issues credentials.
 ### Suspected bot token leak
 1. **Immediately rotate in Discord** — Developer Portal → Bot → Reset Token
 2. Update SSM: `aws ssm put-parameter --name /discord-bot/production/DISCORD_BOT_TOKEN --type SecureString --value <new> --overwrite`
-3. SSM Run Command to redeploy: `./scripts/build/deploy-to-ec2.sh` from local
+3. SSM Run Command to redeploy the running image: see "Routine: updating SSM parameters" in `DEPLOYMENT.md`
 4. The old token is dead the moment Discord rotates it; no AWS-side action needed
 
 ### Suspected AWS credential leak

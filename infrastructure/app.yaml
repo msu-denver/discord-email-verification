@@ -91,9 +91,8 @@ Parameters:
 
   ImageTag:
     Type: String
-    Default: latest
-    Description: ECR image tag to deploy on first boot. Use a main-<sha>
-                 tag for reproducible deployments.
+    Description: ECR image to deploy on first boot, as main-<sha> or
+                 main-<sha>@sha256:<digest>.
 
   SesFromEmail:
     Type: String
@@ -605,7 +604,7 @@ Resources:
               #!/usr/bin/env bash
               set -euo pipefail
 
-              IMAGE_TAG="${1:-latest}"
+              IMAGE_REF="${1:?usage: deploy.sh <tag>[@sha256:<digest>]}"
 
               : "${AWS_REGION:?must be set}"
               : "${ECR_REPOSITORY_URI:?must be set}"
@@ -615,7 +614,7 @@ Resources:
 
               ENV_FILE=/etc/discord-bot.env
 
-              echo "==> Deploying image tag: $IMAGE_TAG"
+              echo "==> Deploying image: $IMAGE_REF"
 
               # Fetch SSM parameters into env file (atomic replace)
               TMP_ENV=$(mktemp)
@@ -646,7 +645,7 @@ Resources:
                 | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
               # Pull
-              docker pull "${ECR_REPOSITORY_URI}:${IMAGE_TAG}"
+              docker pull "${ECR_REPOSITORY_URI}:${IMAGE_REF}"
 
               # Stop old, start new
               if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
@@ -665,7 +664,7 @@ Resources:
                 --log-opt "awslogs-create-group=false" \
                 --read-only \
                 --tmpfs /tmp:size=64M \
-                "${ECR_REPOSITORY_URI}:${IMAGE_TAG}"
+                "${ECR_REPOSITORY_URI}:${IMAGE_REF}"
 
               echo "==> Deploy complete."
               docker ps --filter "name=^${CONTAINER_NAME}$" --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'

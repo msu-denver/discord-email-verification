@@ -53,10 +53,11 @@ The expected daily-ops flow.
 2. Tests must pass and a code owner must approve.
 3. Merge the PR (squash merge, by convention).
 4. CI automatically:
-   - Builds `Dockerfile.ecs`
-   - Pushes to ECR with tags `main-<short-sha>` + `latest`
+   - Checks that `AWS_DEPLOY_ROLE_ARN` is this bot's deploy role
+   - Builds `Dockerfile.ecs`, before signing in to AWS
+   - Pushes to ECR as `main-<short-sha>`
    - Sends SSM Run Command to the EC2 instance
-   - On-instance `deploy.sh` pulls the new image and restarts the container
+   - On-instance `deploy.sh` pulls that image by its digest and restarts the container
 5. Verify in CloudWatch logs that the bot reconnected.
 
 That's it. No manual steps.
@@ -70,11 +71,11 @@ That's it. No manual steps.
 # 2. From the repo root:
 ./scripts/aws/seed-ssm-parameters.sh production --overwrite
 
-# 3. Trigger a redeploy so the running container picks up the new env
+# 3. Redeploy the image that is already running so it picks up the new env
 aws ssm send-command \
   --instance-ids "$(aws cloudformation describe-stacks --stack-name discord-bot-production --query 'Stacks[0].Outputs[?OutputKey==`Ec2InstanceId`].OutputValue' --output text --region "$AWS_REGION")" \
   --document-name AWS-RunShellScript \
-  --parameters 'commands=["set -a && . /etc/discord-bot.envrc && set +a && /usr/local/bin/deploy.sh latest 2>&1"]' \
+  --parameters 'commands=["IMG=$(docker inspect discord-bot --format {{.Config.Image}}) && set -a && . /etc/discord-bot.envrc && set +a && /usr/local/bin/deploy.sh ${IMG#*:} 2>&1"]' \
   --region "$AWS_REGION"
 ```
 
@@ -235,7 +236,9 @@ aws cloudformation deploy \
   --tags Project=discord-email-verification Environment=prod \
   --region "$AWS_REGION"
 ```
-Capture stack outputs and add to GitHub repository variables: `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY_URI`.
+Capture stack outputs and add to GitHub: `AWS_DEPLOY_ROLE_ARN` as a variable on the production environment (step 4 creates it), and `AWS_REGION` and `ECR_REPOSITORY_URI` as repository variables.
+
+For a fork or another repository, also pass `--parameter-overrides GitHubOrg=<org> GitHubRepo=<repo> GitHubRepositoryId=<id>`; `gh api repos/<org>/<repo> --jq .id` prints the ID. If the account already has a GitHub OIDC provider, this stack cannot create a second one.
 
 ### 4. Configure GitHub repo (~5 min)
 - Create the production environment with deployment branches restricted to `main` only.
@@ -265,10 +268,11 @@ aws cloudformation deploy \
     SesFromEmail=verify@bot.c3-lab.org \
     SesBounceNotificationEmail=<your-ops-email> \
     AmiId=$AMI_ID \
+    ImageTag=main-<short-sha> \
   --region "$AWS_REGION"
 ```
 
-Capture the EC2 instance ID and add to GitHub repo variables as `EC2_INSTANCE_ID`. The stack also creates an SES configuration set and two SNS topics; AWS will email two subscription confirmation links to `SesBounceNotificationEmail` -- click both before assuming the pipeline works. After confirming, set `SES_CONFIGURATION_SET` in your local `.env` to the stack output `SesConfigurationSetName` (typically `discord-bot-production`) and run `./scripts/aws/seed-ssm-parameters.sh production --overwrite`.
+`ImageTag` is the image step 5 pushed. Capture the EC2 instance ID and add to GitHub repo variables as `EC2_INSTANCE_ID`. The stack also creates an SES configuration set and two SNS topics; AWS will email two subscription confirmation links to `SesBounceNotificationEmail` -- click both before assuming the pipeline works. After confirming, set `SES_CONFIGURATION_SET` in your local `.env` to the stack output `SesConfigurationSetName` (typically `discord-bot-production`) and run `./scripts/aws/seed-ssm-parameters.sh production --overwrite`.
 
 ### 7. Verify
 - Bot shows online in Discord.
@@ -317,9 +321,11 @@ AMI_ID=$(aws ssm get-parameter \
   --query Parameter.Value --output text --region "$AWS_REGION")
 ```
 
-An AMI refresh replaces the EC2 instance (new instance ID, brief outage), and you must update the GitHub repo variable `EC2_INSTANCE_ID` with the new value or the next CI deploy will fail.
+An AMI refresh replaces the EC2 instance (new instance ID, brief outage). Also pass `ImageTag=main-<short-sha>` for the image that is running now: the new instance starts from that parameter, not from the last CI deploy. You must update the GitHub repo variable `EC2_INSTANCE_ID` with the new value or the next CI deploy will fail.
 
-For changes that update in place (most common — IAM policy edits, security group rule changes), the bot's container keeps running unmodified. We trigger a redeploy separately if the container itself needs to pick up the change.
+For changes that update in place (most common — IAM policy edits, security group rule changes), the bot's container keeps running unmodified. A change to the instance's `UserData`, which includes the `deploy.sh` text, is different: CloudFormation stops and starts the instance, and the script already on it is not rewritten, because `UserData` runs only on first boot. Install a changed `deploy.sh` on a running instance by hand.
+
+We trigger a redeploy separately if the container itself needs to pick up the change.
 
 **Cost tags.** Every deploy passes `--tags Project=discord-email-verification Environment=prod`. CloudFormation copies stack tags onto each resource it manages, and `Project`, `Environment` and `aws:cloudformation:stack-name` are active cost allocation tags in this account, so Cost Explorer splits the bot's cost from the account's other projects. The EC2 root volume is created by the instance rather than the stack, so the template copies the instance's tags to it at creation (`PropagateTagsToVolumeOnCreation`). The instance's network interface, which carries its public IPv4 address, gets no tags from either, so after an instance replacement tag the new one by hand: `aws ec2 create-tags --resources <eni-id> --tags Key=Project,Value=discord-email-verification Key=Environment,Value=prod`.
 
@@ -397,7 +403,7 @@ aws ssm send-command --instance-ids $INSTANCE_ID \
 # Restart bot without changing image
 aws ssm send-command --instance-ids $INSTANCE_ID \
   --document-name AWS-RunShellScript \
-  --parameters 'commands=["set -a && . /etc/discord-bot.envrc && set +a && /usr/local/bin/deploy.sh latest 2>&1"]' \
+  --parameters 'commands=["IMG=$(docker inspect discord-bot --format {{.Config.Image}}) && set -a && . /etc/discord-bot.envrc && set +a && /usr/local/bin/deploy.sh ${IMG#*:} 2>&1"]' \
   --region "$AWS_REGION"
 
 # What's in DynamoDB?

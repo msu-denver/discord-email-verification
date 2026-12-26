@@ -79,9 +79,15 @@ Resources:
   # As of 2023, AWS handles thumbprint validation automatically for the
   # token.actions.githubusercontent.com URL — but CloudFormation still
   # requires the field, so we provide the documented values.
+  #
+  # An AWS account holds one provider for this URL, so other projects'
+  # deploy roles trust this same resource. Retain keeps their sign-in
+  # working if this stack is deleted.
   # -------------------------------------------------------------------------
   GithubOidcProvider:
     Type: AWS::IAM::OIDCProvider
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Url: https://token.actions.githubusercontent.com
       ClientIdList:
@@ -128,8 +134,8 @@ Resources:
   #   - the GitHub production environment's "Deployment branches: main only"
   #     restriction (configured in the repo settings UI)
   #
-  # …we have four layers of defense before AWS will ever issue temporary
-  # credentials to a workflow run.
+  # ...these must all pass before AWS issues temporary credentials to a
+  # workflow run.
   #
   # Permissions granted:
   #   - ECR push to the bot's repo (and only that repo)
@@ -202,9 +208,8 @@ Resources:
   #         build artifacts)
   #       - Keep last 10 main-* tagged images (rollback ability without
   #         unbounded storage cost)
-  #   - Tag mutability MUTABLE (so `latest` can be reassigned to point at
-  #     the newest main-<sha> image; we still get immutable tags via
-  #     main-<sha> for rollback target stability)
+  #   - Tag mutability MUTABLE (so a rerun of a deploy can push its
+  #     main-<sha> tag again; deploys name the image by digest)
   # -------------------------------------------------------------------------
   EcrRepository:
     Type: AWS::ECR::Repository
@@ -256,7 +261,8 @@ Outputs:
 
   GhaDeployRoleArn:
     Description: ARN of the role GitHub Actions assumes via OIDC.
-                 Add this as a GitHub repository variable named AWS_DEPLOY_ROLE_ARN.
+                 Add this as a variable named AWS_DEPLOY_ROLE_ARN on the
+                 GitHub production environment.
     Value: !GetAtt GhaDeployRole.Arn
     Export:
       Name: !Sub '${AWS::StackName}-GhaDeployRoleArn'

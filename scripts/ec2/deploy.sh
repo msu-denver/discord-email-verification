@@ -3,14 +3,14 @@
 #
 # Deploy script that runs ON the EC2 instance.
 #
-# - First boot: invoked by cloud-init UserData with no arg (defaults to :latest).
-# - Subsequent deploys: invoked by SSM RunCommand from CI with an image tag arg.
+# - First boot: invoked by cloud-init UserData with the stack's ImageTag.
+# - Subsequent deploys: invoked by SSM RunCommand from CI with <tag>@<digest>.
 #
 # Steps:
 #   1. Read all SSM parameters under /discord-bot/<env>/* into /etc/discord-bot.env
 #      (decrypts SecureString values using the EC2 instance role).
 #   2. ECR login.
-#   3. docker pull the requested tag.
+#   3. docker pull the requested image.
 #   4. Stop and remove any existing container.
 #   5. docker run the new image with --env-file, --restart=unless-stopped,
 #      --log-driver=awslogs.
@@ -27,12 +27,15 @@
 #   CONTAINER_NAME              e.g. discord-bot
 #
 # Usage:
-#   /usr/local/bin/deploy.sh                # deploy :latest
-#   /usr/local/bin/deploy.sh main-abc1234   # deploy a specific image tag
+#   /usr/local/bin/deploy.sh main-abc1234@sha256:<digest>   # exact image
+#   /usr/local/bin/deploy.sh main-abc1234                   # by tag
+#
+# There is no default image: a deploy that names none stops before it touches
+# the running container.
 
 set -euo pipefail
 
-IMAGE_TAG="${1:-latest}"
+IMAGE_REF="${1:?usage: deploy.sh <tag>[@sha256:<digest>]}"
 
 : "${AWS_REGION:?must be set}"
 : "${ECR_REPOSITORY_URI:?must be set}"
@@ -42,7 +45,7 @@ IMAGE_TAG="${1:-latest}"
 
 ENV_FILE=/etc/discord-bot.env
 
-echo "==> Deploying image tag: $IMAGE_TAG"
+echo "==> Deploying image: $IMAGE_REF"
 echo "==> ECR repo:           $ECR_REPOSITORY_URI"
 echo "==> SSM prefix:         $SSM_PARAMETER_PATH_PREFIX"
 echo ""
@@ -93,10 +96,10 @@ aws ecr get-login-password --region "$AWS_REGION" \
   | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
 # ---------------------------------------------------------------------------
-# Step 3: Pull the requested image tag
+# Step 3: Pull the requested image
 # ---------------------------------------------------------------------------
-echo "==> Pulling ${ECR_REPOSITORY_URI}:${IMAGE_TAG}..."
-docker pull "${ECR_REPOSITORY_URI}:${IMAGE_TAG}"
+echo "==> Pulling ${ECR_REPOSITORY_URI}:${IMAGE_REF}..."
+docker pull "${ECR_REPOSITORY_URI}:${IMAGE_REF}"
 
 # ---------------------------------------------------------------------------
 # Step 4: Stop and remove any existing container
@@ -130,7 +133,7 @@ docker run -d \
   --log-opt "awslogs-create-group=false" \
   --read-only \
   --tmpfs /tmp:size=64M \
-  "${ECR_REPOSITORY_URI}:${IMAGE_TAG}"
+  "${ECR_REPOSITORY_URI}:${IMAGE_REF}"
 
 echo ""
 echo "==> Deploy complete. Container status:"
