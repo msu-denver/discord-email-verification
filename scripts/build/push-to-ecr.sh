@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # scripts/build/push-to-ecr.sh
 #
-# Push an image built by build-image.sh to ECR and report the digest ECR
-# stored it under. Tags in the repository are mutable, so deploys name the
-# image by this digest. Log in first with aws-cli-login.sh.
+# Push an image built by build-image.sh to ECR and report its digest, read
+# from Docker's local record of the image. Tags in the repository are mutable,
+# so deploys name the image by this digest. Log in first with aws-cli-login.sh.
 #
 # Required env:
 #   IMAGE : the image name build-image.sh printed, <ecr-uri>:main-<short-sha>

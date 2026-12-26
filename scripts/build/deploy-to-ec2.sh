@@ -9,7 +9,7 @@
 # Required env:
 #   AWS_REGION       — region of the EC2 instance
 #   EC2_INSTANCE_ID  — the target instance ID (set as a GitHub repo variable)
-#   IMAGE_REF        — image to deploy as <tag>@sha256:<digest>, the value
+#   IMAGE_REF: image to deploy as <tag>@sha256:<digest>, the value
 #                      push-to-ecr.sh prints. Docker pulls by the digest; the
 #                      tag only makes the running container readable.
 #

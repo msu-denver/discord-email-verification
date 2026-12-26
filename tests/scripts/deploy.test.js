@@ -110,10 +110,16 @@ describe('deploy.sh on the instance', () => {
     expect(recorded()).toBe('');
   });
 
-  it('has the same image rule in the CloudFormation copy', () => {
-    const rule = /^\s*IMAGE_REF=.*$/m;
-    const [copy] = readFileSync('infrastructure/app.yaml', 'utf8').match(rule);
-    const [source] = readFileSync('scripts/ec2/deploy.sh', 'utf8').match(rule);
-    expect(copy.trim()).toBe(source.trim());
+  it('runs the same commands as the CloudFormation copy', () => {
+    // The copies differ only in comments, blank lines and progress messages.
+    const commands = (text) => text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !/^(#|echo |PARAM_COUNT=)/.test(line));
+    const template = readFileSync('infrastructure/app.yaml', 'utf8');
+    const [, body] = template.match(/^ +DeployScriptBody: \|\n((?: {14}.*\n|\s*\n)+)/m);
+    const source = commands(readFileSync('scripts/ec2/deploy.sh', 'utf8'));
+    expect(source.length).toBeGreaterThan(30);
+    expect(commands(body)).toEqual(source);
   });
 });
