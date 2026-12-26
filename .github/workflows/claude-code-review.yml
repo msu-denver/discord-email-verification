@@ -42,6 +42,10 @@ on:
   # fork's hooks and MCP servers would start beside the App token, and it
   # runs in agent mode, which has no tracking comment for the review.
 
+# The default for a job that does not declare its own permissions.
+permissions:
+  contents: read
+
 # One review per PR at a time. A push starts a new run and cancels the
 # older one, whose head the action would refuse anyway.
 concurrency:
