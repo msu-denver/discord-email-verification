@@ -24,6 +24,7 @@ Metadata:
         Parameters:
           - GitHubOrg
           - GitHubRepo
+          - GitHubRepositoryId
       - Label:
           default: ECR Repository
         Parameters:
@@ -41,6 +42,14 @@ Parameters:
     Default: discord-email-verification
     Description: GitHub repository name. Used in the OIDC trust policy to
                  restrict which repo can assume the deploy role.
+
+  GitHubRepositoryId:
+    Type: String
+    Default: '1206208345'
+    AllowedPattern: '^[0-9]+$'
+    Description: Numeric GitHub repository ID. A different repo that takes
+                 the same name has a different ID. Read it with
+                 gh api repos/ORG/REPO --jq .id
 
   EcrRepositoryName:
     Type: String
@@ -70,9 +79,15 @@ Resources:
   # As of 2023, AWS handles thumbprint validation automatically for the
   # token.actions.githubusercontent.com URL — but CloudFormation still
   # requires the field, so we provide the documented values.
+  #
+  # An AWS account holds one provider for this URL, so other projects'
+  # deploy roles trust this same resource. Retain keeps their sign-in
+  # working if this stack is deleted.
   # -------------------------------------------------------------------------
   GithubOidcProvider:
     Type: AWS::IAM::OIDCProvider
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Url: https://token.actions.githubusercontent.com
       ClientIdList:
@@ -92,14 +107,14 @@ Resources:
   # -------------------------------------------------------------------------
   # GitHub Actions Deploy Role
   #
-  # The role GitHub Actions assumes via OIDC. Four critical guards in the
+  # The role GitHub Actions assumes via OIDC. Five critical guards in the
   # trust policy:
   #
   #   1. Federated principal restricts to our specific OIDC provider —
   #      no other federated identity can assume this role.
   #   2. StringEquals on `aud` claim must be sts.amazonaws.com — prevents
   #      JWT misuse for non-AWS purposes.
-  #   3. StringLike on `sub` claim restricts to a workflow run targeting
+  #   3. StringEquals on `sub` claim restricts to a workflow run targeting
   #      the production GitHub Environment. When a job specifies
   #      `environment: production`, GitHub mints a token with
   #      sub: repo:.../environment:production. PR runs, fork runs, and
@@ -110,14 +125,17 @@ Resources:
   #      claim that GitHub always sets to the actual git ref. Even if
   #      someone could somehow change the workflow to use a different
   #      environment name, this would still block non-main runs.
+  #   5. StringEquals on the `repository_id` claim pins the repo by its
+  #      permanent number. Another repo can take over the name in `sub`
+  #      after a delete or rename; it cannot take over the number.
   #
   # Combined with:
   #   - the workflow's `if: github.ref == 'refs/heads/main' && github.event_name == 'push'` gate
   #   - the GitHub production environment's "Deployment branches: main only"
   #     restriction (configured in the repo settings UI)
   #
-  # …we have four layers of defense before AWS will ever issue temporary
-  # credentials to a workflow run.
+  # ...these must all pass before AWS issues temporary credentials to a
+  # workflow run.
   #
   # Permissions granted:
   #   - ECR push to the bot's repo (and only that repo)
@@ -150,7 +168,7 @@ Resources:
                 # Independent ref check — the actual git ref claim must be
                 # refs/heads/main. Defends in depth alongside the sub check.
                 token.actions.githubusercontent.com:ref: refs/heads/main
-              StringLike:
+                token.actions.githubusercontent.com:repository_id: !Ref GitHubRepositoryId
                 token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrg}/${GitHubRepo}:environment:production'
       Policies:
         - PolicyName: EcrPush
@@ -190,9 +208,8 @@ Resources:
   #         build artifacts)
   #       - Keep last 10 main-* tagged images (rollback ability without
   #         unbounded storage cost)
-  #   - Tag mutability MUTABLE (so `latest` can be reassigned to point at
-  #     the newest main-<sha> image; we still get immutable tags via
-  #     main-<sha> for rollback target stability)
+  #   - Tag mutability MUTABLE (so a rerun of a deploy can push its
+  #     main-<sha> tag again; deploys name the image by digest)
   # -------------------------------------------------------------------------
   EcrRepository:
     Type: AWS::ECR::Repository
@@ -244,7 +261,8 @@ Outputs:
 
   GhaDeployRoleArn:
     Description: ARN of the role GitHub Actions assumes via OIDC.
-                 Add this as a GitHub repository variable named AWS_DEPLOY_ROLE_ARN.
+                 Add this as a variable named AWS_DEPLOY_ROLE_ARN on the
+                 GitHub production environment.
     Value: !GetAtt GhaDeployRole.Arn
     Export:
       Name: !Sub '${AWS::StackName}-GhaDeployRoleArn'

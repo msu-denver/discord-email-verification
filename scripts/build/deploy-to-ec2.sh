@@ -2,15 +2,16 @@
 # scripts/build/deploy-to-ec2.sh
 #
 # Trigger a deploy on the bot's EC2 instance via SSM Run Command.
-# Calls /usr/local/bin/deploy.sh on the instance with the new image tag.
+# Calls /usr/local/bin/deploy.sh on the instance with the new image.
 #
-# Used by GitHub Actions on push to main (after the build-and-push step
-# has uploaded a fresh image to ECR with tag main-<short-sha> + latest).
+# Used by GitHub Actions on push to main, after push-to-ecr.sh.
 #
 # Required env:
 #   AWS_REGION       — region of the EC2 instance
 #   EC2_INSTANCE_ID  — the target instance ID (set as a GitHub repo variable)
-#   IMAGE_TAG        — tag to deploy, e.g. main-abc1234
+#   IMAGE_REF: image to deploy as <tag>@sha256:<digest>, the value
+#                      push-to-ecr.sh prints. Docker pulls by the digest; the
+#                      tag only makes the running container readable.
 #
 # This script does NOT exit successfully until the on-instance deploy
 # succeeds, so the CI step's pass/fail accurately reflects the deploy.
@@ -19,18 +20,25 @@ set -euo pipefail
 
 : "${AWS_REGION:?must be set}"
 : "${EC2_INSTANCE_ID:?must be set}"
-: "${IMAGE_TAG:?must be set}"
+: "${IMAGE_REF:?must be set}"
+
+# IMAGE_REF is placed inside a shell command that runs as root on the
+# instance, so nothing outside this exact form may reach it.
+if [[ ! "$IMAGE_REF" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*@sha256:[0-9a-f]{64}$ ]]; then
+  echo "ERROR: IMAGE_REF must be <tag>@sha256:<digest>, got: $IMAGE_REF" >&2
+  exit 1
+fi
 
 echo "==> Sending deploy command to $EC2_INSTANCE_ID"
-echo "    Image tag: $IMAGE_TAG"
+echo "    Image: $IMAGE_REF"
 
 # Send the deploy command. The shell is sourced via /etc/discord-bot.envrc
 # (written by UserData) so deploy.sh has the env vars it needs.
 COMMAND_ID=$(aws ssm send-command \
   --instance-ids "$EC2_INSTANCE_ID" \
   --document-name AWS-RunShellScript \
-  --comment "GitHub Actions deploy of $IMAGE_TAG" \
-  --parameters "commands=['set -a && . /etc/discord-bot.envrc && set +a && /usr/local/bin/deploy.sh $IMAGE_TAG 2>&1']" \
+  --comment "GitHub Actions deploy of ${IMAGE_REF%@*}" \
+  --parameters "commands=['set -a && . /etc/discord-bot.envrc && set +a && /usr/local/bin/deploy.sh $IMAGE_REF 2>&1']" \
   --region "$AWS_REGION" \
   --query 'Command.CommandId' \
   --output text)
@@ -96,4 +104,4 @@ aws ssm get-command-invocation \
   --output text
 
 echo ""
-echo "==> Deploy complete: $IMAGE_TAG is now running on $EC2_INSTANCE_ID"
+echo "==> Deploy complete: $IMAGE_REF is now running on $EC2_INSTANCE_ID"

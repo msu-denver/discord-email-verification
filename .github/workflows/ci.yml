@@ -122,9 +122,11 @@ jobs:
   # ------------------------------------------------------------------
   # Deploy job
   #
-  # Runs only on push to main (after merge). Three sequential steps:
-  #   1. Build Dockerfile.ecs and push to ECR with main-<sha> + latest tags
-  #   2. SSM Run Command on the EC2 instance to pull the new image and
+  # Runs only on push to main (after merge). In order:
+  #   1. Check that the configured AWS role is this bot's deploy role
+  #   2. Build Dockerfile.ecs, before any AWS credentials exist in the job
+  #   3. Sign in to AWS and push the image to ECR as main-<sha>
+  #   4. SSM Run Command on the EC2 instance to pull that image by digest and
   #      restart the container
   #
   # Critical guards (any one failure blocks the deploy):
@@ -133,6 +135,7 @@ jobs:
   #   - GitHub production environment: deployment branches restricted to main
   #   - AWS trust policy: `sub` claim must be `repo:.../environment:production`
   #   - AWS trust policy: `ref` claim must be `refs/heads/main`
+  #   - AWS trust policy: `repository_id` claim must be this repo's number
   #   - `permissions: id-token: write, contents: read` — minimal token scope
   #   - No `secrets.*` references — only `vars.*` (non-sensitive ARNs)
   #
@@ -156,14 +159,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      - name: Check the deploy role
+        env:
+          DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+        run: ./scripts/build/check-deploy-role.sh
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      # Runs before the AWS sign-in: the build installs dependencies, and no
+      # AWS credentials may exist in the job while it does.
+      - name: Build image
+        id: build
+        env:
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
+          GIT_SHA: ${{ github.sha }}
+        run: ./scripts/build/build-image.sh
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Login to ECR
         env:
@@ -171,20 +189,15 @@ jobs:
           ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
         run: ./scripts/build/aws-cli-login.sh
 
-      - name: Build and push to ECR
+      - name: Push to ECR
+        id: push
         env:
-          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
-          GIT_SHA: ${{ github.sha }}
+          IMAGE: ${{ steps.build.outputs.image }}
         run: ./scripts/build/push-to-ecr.sh
 
       - name: Deploy to EC2 via SSM
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
           EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          IMAGE_TAG: main-${{ github.sha }}
-        run: |
-          # Use the short SHA tag so the on-instance pull matches the
-          # immutable tag we just pushed (rather than `latest`, which
-          # is mutable and might briefly point to a different image).
-          export IMAGE_TAG="main-$(echo "${{ github.sha }}" | cut -c1-7)"
-          ./scripts/build/deploy-to-ec2.sh
+          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
+        run: ./scripts/build/deploy-to-ec2.sh
