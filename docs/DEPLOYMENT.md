@@ -27,9 +27,10 @@ PR merged to main                            Route 53: c3-lab.org
        | OIDC (1hr tokens)                     bot.c3-lab.org -> SES sender
        v                                                |
 [GitHub Actions deploy job]                  [Bootstrap stack]
-  1. assume GhaDeployRole         ------>      OIDC provider
-  2. docker build + push to ECR   ------>      GhaDeployRole
-  3. ssm send-command to EC2      ------>      ECR repo
+  1. check role, docker build
+  2. assume GhaDeployRole         ------>      OIDC provider, GhaDeployRole
+  3. push to ECR                  ------>      ECR repo
+  4. ssm send-command to EC2
                                                         |
                                                         v
                                              [App stack]

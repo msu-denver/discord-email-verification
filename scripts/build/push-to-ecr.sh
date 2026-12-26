@@ -20,7 +20,7 @@ TAG="${IMAGE##*:}"
 docker push "$IMAGE"
 
 DIGEST=$(docker image inspect "$IMAGE" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
-  | sed -n "s|^${REPOSITORY}@||p" | head -n 1)
+  | awk -F@ -v repo="$REPOSITORY" '$1 == repo && !found { print $2; found = 1 }')
 
 if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
   echo "ERROR: no digest found for $IMAGE after the push" >&2

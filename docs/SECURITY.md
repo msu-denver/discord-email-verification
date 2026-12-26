@@ -51,14 +51,15 @@ This document describes the threat model, security controls, and defense layers 
 
 ### Layer 3: AWS authentication (OIDC)
 
-GitHub Actions assumes an AWS IAM role via short-lived JWT. **No long-lived AWS keys exist anywhere in the system.** The trust policy on `GhaDeployRole` requires all four conditions:
+GitHub Actions assumes an AWS IAM role via short-lived JWT. **No long-lived AWS keys exist anywhere in the system.** The trust policy on `GhaDeployRole` requires all five conditions:
 
 1. **Federated principal** = our specific OIDC provider
 2. **`aud` claim** = `sts.amazonaws.com`
 3. **`sub` claim** = `repo:msu-denver/discord-email-verification:environment:production`
 4. **`ref` claim** = `refs/heads/main`
+5. **`repository_id` claim** = this repository's permanent number
 
-Combined with the workflow `if:` gate and the GitHub environment branch restriction, that's **six independent layers** that must all hold for AWS to issue temporary credentials. Any one failing blocks the deploy.
+Combined with the workflow `if:` gate and the GitHub environment branch restriction, those checks must all hold for AWS to issue temporary credentials. Any one failing blocks the deploy.
 
 ### Layer 4: Least-privilege IAM
 
@@ -179,6 +180,7 @@ Run through this before every deploy that touches infrastructure. Last run: 2026
 - [x] OIDC provider for `token.actions.githubusercontent.com`
 - [x] Trust policy `sub` restricted to `environment:production`
 - [x] Trust policy `ref` restricted to `refs/heads/main`
+- [x] Trust policy `repository_id` restricted to this repository
 - [x] Trust policy `aud` restricted to `sts.amazonaws.com`
 - [x] Deploy role: ECR push only on the specific repo
 - [x] Deploy role: NO `ssm:GetParameter*`
@@ -224,7 +226,7 @@ Run through this before every deploy that touches infrastructure. Last run: 2026
    - With `environment: production`, GitHub itself refuses to run the workflow because the production environment's branch policy blocks non-main runs.
    - Even if both of those failed, AWS would reject because the `ref` claim wouldn't be `refs/heads/main`.
 
-Six layers must all break before AWS issues credentials.
+Every one of these checks must fail before AWS issues credentials.
 
 ---
 
