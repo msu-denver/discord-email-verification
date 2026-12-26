@@ -162,6 +162,7 @@ jobs:
       - name: Check the deploy role
         env:
           DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ECR_REPOSITORY_URI: ${{ vars.ECR_REPOSITORY_URI }}
         run: ./scripts/build/check-deploy-role.sh
 
       - name: Set up Docker Buildx

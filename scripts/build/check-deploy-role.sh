@@ -2,10 +2,12 @@
 # scripts/build/check-deploy-role.sh
 #
 # Stop a deploy whose configured AWS role is missing or is not this bot's
-# deploy role. Runs before anything is built or signed in.
+# deploy role in the account that holds the bot's images. Runs before
+# anything is built or signed in.
 #
 # Required env:
 #   DEPLOY_ROLE_ARN : the role the workflow is about to assume
+#   ECR_REPOSITORY_URI: full ECR URI, <account>.dkr.ecr.<region>.amazonaws.com/<repo>
 
 set -euo pipefail
 
@@ -18,8 +20,11 @@ if [[ -z "${DEPLOY_ROLE_ARN:-}" ]]; then
   exit 1
 fi
 
-if [[ ! "$DEPLOY_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/${EXPECTED_ROLE_NAME}$ ]]; then
-  echo "ERROR: AWS_DEPLOY_ROLE_ARN is not the role $EXPECTED_ROLE_NAME" >&2
+: "${ECR_REPOSITORY_URI:?must be set}"
+EXPECTED_ARN="arn:aws:iam::${ECR_REPOSITORY_URI%%.*}:role/${EXPECTED_ROLE_NAME}"
+
+if [[ "$DEPLOY_ROLE_ARN" != "$EXPECTED_ARN" ]]; then
+  echo "ERROR: AWS_DEPLOY_ROLE_ARN is not $EXPECTED_ROLE_NAME in the ECR repository's account" >&2
   exit 1
 fi
 

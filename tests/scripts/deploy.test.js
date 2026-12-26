@@ -38,16 +38,17 @@ describe('check-deploy-role.sh', () => {
   const script = 'scripts/build/check-deploy-role.sh';
 
   it("accepts the bot's deploy role", () => {
-    expect(run(script, { DEPLOY_ROLE_ARN: ROLE }).status).toBe(0);
+    expect(run(script, { DEPLOY_ROLE_ARN: ROLE, ECR_REPOSITORY_URI: REPO }).status).toBe(0);
   });
 
   it.each([
     ['a missing role', ''],
     ['another role', 'arn:aws:iam::123456789012:role/other-gha-deploy'],
+    ['the same name in another account', ROLE.replace('123456789012', '210987654321')],
     ['a longer name', `${ROLE}-2`],
     ['a role under a path', ROLE.replace('role/', 'role/x/')],
   ])('rejects %s', (_, arn) => {
-    expect(run(script, { DEPLOY_ROLE_ARN: arn }).status).not.toBe(0);
+    expect(run(script, { DEPLOY_ROLE_ARN: arn, ECR_REPOSITORY_URI: REPO }).status).not.toBe(0);
   });
 });
 
