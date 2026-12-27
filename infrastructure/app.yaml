@@ -158,8 +158,14 @@ Resources:
   # -------------------------------------------------------------------------
   VerificationTable:
     Type: AWS::DynamoDB::Table
+    # Retain keeps the table if this stack is deleted or an update would
+    # replace it. Deletion protection also blocks a direct DeleteTable call,
+    # so it must be turned off before the table can be deleted on purpose.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub 'discord-verification-${EnvironmentName}'
+      DeletionProtectionEnabled: true
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: PK

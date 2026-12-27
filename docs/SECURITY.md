@@ -196,6 +196,7 @@ Run through this before every deploy that touches infrastructure. Last run: 2026
 - [x] Security group: egress 443 only, no ingress (SSH disabled)
 - [x] Instance: IMDSv2 required, EBS encrypted
 - [x] DynamoDB: PointInTimeRecovery enabled
+- [x] DynamoDB: deletion protection on, and the table is retained if the stack is deleted
 - [x] Deploy role's SSM SendCommand scoped to specific instance + document
 
 ### GitHub
